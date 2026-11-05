@@ -2,6 +2,12 @@
 
 <!--next-version-placeholder-->
 
+## v0.7.0 (2026-11-05)
+
+### Features
+* **pipcompile:** support optional package hashes
+* **python:** support Python 3.14
+
 ## v0.6.2 (2026-09-28)
 
 ### Fix
