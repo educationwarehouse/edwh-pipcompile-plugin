@@ -35,6 +35,9 @@ edwh help pip.compile
 ```
 
 You can use `pip.compile` (and `pip.upgrade`, etc.) in multiple ways.
+Package hashes are opt-in: use `ew pip.compile . --generate-hashes`.
+The same option is available for `pip.install`, `pip.upgrade` and `pip.remove`.
+Without this option, existing commands keep their previous behavior.
 You can run it on a specific file: `ew pip.compile <myfile.in>`. This will result in a `myfile.txt`.
 You can run it on a directory: `ew pip.compile <mydirectory>` or `ew pip.compile .`.
 This will transform all `.in` files into `.out` files (with the same name):

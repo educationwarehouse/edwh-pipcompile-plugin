@@ -58,6 +58,7 @@ ConfigDict = typing.TypedDict(
         "i": str,  # pypi_server/--index-url
         "upgrade-package": str,
         "resolver": str,
+        "generate-hashes": bool,
         # and more but we don't really use that.
         # ...
         # internal:
@@ -120,6 +121,7 @@ def error(*a, **kw):
 def parse_version(line: str) -> tuple[str, version.Version] | None:
     try:
         package, version_str = line.split("==")
+        version_str = version_str.partition("\\")[0].strip()
         return package, version.Version(version_str)
     except Exception:
         # e.g. version.InvalidVersion
@@ -453,7 +455,9 @@ def compile_package_re(package: str) -> re.Pattern:
 # ## ONLY @task's AFTER THIS!!!
 
 
-def compile_infile(_: Context, path: str, combine: bool, pypi_server: str = DEFAULT_SERVER):
+def compile_infile(
+    _: Context, path: str, combine: bool, pypi_server: str = DEFAULT_SERVER, generate_hashes: bool = False
+):
     """
     Compile a specific .in file or directory with .in files.
 
@@ -461,6 +465,7 @@ def compile_infile(_: Context, path: str, combine: bool, pypi_server: str = DEFA
     """
     args: ConfigDict = {
         "combine": combine,
+        "generate-hashes": generate_hashes,
     }
     files = find_infiles(path, args)
     if pypi_server:
@@ -472,7 +477,9 @@ def compile_infile(_: Context, path: str, combine: bool, pypi_server: str = DEFA
 
 
 @task(name="compile")
-def compile_infiles(_, paths: str, pypi_server: Optional[str] = DEFAULT_SERVER, combine: bool = False):
+def compile_infiles(
+    _, paths: str, pypi_server: Optional[str] = DEFAULT_SERVER, combine: bool = False, generate_hashes: bool = False
+):
     """
     Task (invoke pip.compile) to run pip-compile on one or more files (-f requirements1.in -f requirements2.in)
 
@@ -487,10 +494,17 @@ def compile_infiles(_, paths: str, pypi_server: Optional[str] = DEFAULT_SERVER, 
         pip.compile ./requirements.in
     """
     for path in paths.split(","):
-        compile_infile(_, path, combine, pypi_server)
+        compile_infile(_, path, combine, pypi_server=pypi_server, generate_hashes=generate_hashes)
 
 
-def install_into_path(ctx: Context, path: str, package: str, combine: bool, pypi_server: str = DEFAULT_SERVER):
+def install_into_path(
+    ctx: Context,
+    path: str,
+    package: str,
+    combine: bool,
+    pypi_server: str = DEFAULT_SERVER,
+    generate_hashes: bool = False,
+):
     """
     Install a new package for a specific infile.
 
@@ -516,11 +530,11 @@ def install_into_path(ctx: Context, path: str, package: str, combine: bool, pypi
         # post: pip-compile
         output_file = args.get("output-file", in_to_out(file))
         with rollback(contents, file), show_diff(output_file):
-            compile_infiles(ctx, paths=path, pypi_server=pypi_server)
+            compile_infiles(ctx, paths=path, pypi_server=pypi_server, generate_hashes=generate_hashes)
 
 
 @task()
-def install(ctx, paths, package, pypi_server=DEFAULT_SERVER, combine: bool = False):
+def install(ctx, paths, package, pypi_server=DEFAULT_SERVER, combine: bool = False, generate_hashes: bool = False):
     """
     Install a package to the .in file of the specified directory and re-compile the requirements.txt
     The command also checks if the command is already added and if it exists on the specified pypi server
@@ -536,11 +550,17 @@ def install(ctx, paths, package, pypi_server=DEFAULT_SERVER, combine: bool = Fal
         pip.install . --package black
     """
     for path in paths.split(","):
-        install_into_path(ctx, path, package, combine, pypi_server)
+        install_into_path(ctx, path, package, combine, pypi_server=pypi_server, generate_hashes=generate_hashes)
 
 
 def upgrade_infile(
-    _: Context, path: str, package: str | None, combine: bool, force: bool, pypi_server: str = DEFAULT_SERVER
+    _: Context,
+    path: str,
+    package: str | None,
+    combine: bool,
+    force: bool,
+    pypi_server: str = DEFAULT_SERVER,
+    generate_hashes: bool = False,
 ):
     """
     Upgrade the packages of a specific infile or folder with infiles.
@@ -549,6 +569,7 @@ def upgrade_infile(
     """
     args: ConfigDict = {
         "combine": combine,
+        "generate-hashes": generate_hashes,
     }
     files = find_infiles(path, args)
     for file in files:
@@ -596,7 +617,15 @@ def upgrade_infile(
 
 
 @task(iterable=["files"])
-def upgrade(_, paths, package=None, force=False, pypi_server=DEFAULT_SERVER, combine: bool = False):
+def upgrade(
+    _,
+    paths,
+    package=None,
+    force=False,
+    pypi_server=DEFAULT_SERVER,
+    combine: bool = False,
+    generate_hashes: bool = False,
+):
     """
     Upgrade package(s) in one or multiple infiles. Version pins will be respected,
     unless a specific package with --force or a specific package with a new pin is supplied.
@@ -613,10 +642,12 @@ def upgrade(_, paths, package=None, force=False, pypi_server=DEFAULT_SERVER, com
         invoke pip.upgrade . --package black --force
     """
     for path in paths.split(","):
-        upgrade_infile(_, path, package, combine, force, pypi_server)
+        upgrade_infile(_, path, package, combine, force, pypi_server=pypi_server, generate_hashes=generate_hashes)
 
 
-def remove_from_path(ctx: Context, path: str, _package: str, pypi_server: str = DEFAULT_SERVER):
+def remove_from_path(
+    ctx: Context, path: str, _package: str, pypi_server: str = DEFAULT_SERVER, generate_hashes: bool = False
+):
     """
     Remove a package for a specific infile.
 
@@ -642,7 +673,7 @@ def remove_from_path(ctx: Context, path: str, _package: str, pypi_server: str = 
 
         output_file = args.get("output-file", in_to_out(file))
         with show_diff(output_file):  # no rollback required since pip compile can't fail on remove
-            compile_infiles(ctx, paths=path, pypi_server=pypi_server)
+            compile_infiles(ctx, paths=path, pypi_server=pypi_server, generate_hashes=generate_hashes)
 
         success(f"Package {_package} removed from {file}")
 
@@ -651,7 +682,7 @@ def remove_from_path(ctx: Context, path: str, _package: str, pypi_server: str = 
     iterable=["files"]
     # post=[pip_compile],
 )
-def remove(ctx, paths, package, pypi_server=DEFAULT_SERVER):
+def remove(ctx, paths, package, pypi_server=DEFAULT_SERVER, generate_hashes: bool = False):
     """
     Remove a package from one or multiple infiles
 
@@ -668,4 +699,4 @@ def remove(ctx, paths, package, pypi_server=DEFAULT_SERVER):
     _package, *_ = extract_package_info(package)
 
     for path in paths.split(","):
-        remove_from_path(ctx, path, _package, pypi_server)
+        remove_from_path(ctx, path, _package, pypi_server=pypi_server, generate_hashes=generate_hashes)
