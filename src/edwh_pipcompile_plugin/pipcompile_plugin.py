@@ -30,7 +30,7 @@ from packaging import version
 from termcolor import colored, cprint
 from typing_extensions import Unpack
 
-DEFAULT_SERVER = None  # pypi default
+DEFAULT_SERVER: str | None = None  # pypi default
 
 
 def pip_compile_executable(python: Optional[str] = None):
@@ -188,7 +188,12 @@ class show_diff:
         """
         self.pre = self.read_file_contents()
 
-    def __exit__(self, exc_type: type[BaseException], exc_value: BaseException, traceback: TracebackType):
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
         """
         When the block is done, read the current file contents, set 'post' to it and show the (unified) diff.
         """
@@ -248,7 +253,12 @@ class rollback:
         (pre and file are already set through dataclass' init).
         """
 
-    def __exit__(self, exc_type: type[BaseException], exc_value: BaseException, traceback: TracebackType):
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
         if not traceback:
             # nothing on the hand
             return
@@ -267,15 +277,15 @@ def in_to_out(filename: str | Path) -> Path:
     return Path(filename).with_suffix(".txt")
 
 
-def _pip_compile(*args: str, output_file: str, **kwargs: Unpack[ConfigDict]):
+def _pip_compile(*args: str, output_file: str | Path, **kwargs: Unpack[ConfigDict]):
     """
     Execute pip-compile with positional and keyword args
     """
     kwargs.pop("combine", None)  # internal use only, not for pip-compile
 
-    extra = {"output-file": output_file, "emit-build-options": True}
+    extra = {"output-file": str(output_file), "emit-build-options": True}
 
-    run(f"{PIP_COMPILE} " + " ".join(args) + kwargs_to_options(kwargs, **extra), hide=True)
+    run(f"{PIP_COMPILE} " + " ".join(args) + kwargs_to_options(dict(kwargs), **extra), hide=True)
 
 
 def _get_output_dir(filename: str | Path) -> Path:
@@ -380,7 +390,7 @@ def from_config(directory: str, mut_kwargs: ConfigDict, settings: dict) -> list[
     return []
 
 
-def get_glob_pattern(directory: Optional[str], mut_kwargs: ConfigDict, settings: dict):
+def get_glob_pattern(directory: str, mut_kwargs: ConfigDict, settings: dict):
     if not directory.endswith(".in"):
         # ./somepath/
         if input_files := from_config(directory, mut_kwargs, settings):
@@ -456,7 +466,7 @@ def compile_package_re(package: str) -> re.Pattern:
 
 
 def compile_infile(
-    _: Context, path: str, combine: bool, pypi_server: str = DEFAULT_SERVER, generate_hashes: bool = False
+    _: Context, path: str, combine: bool, pypi_server: str | None = DEFAULT_SERVER, generate_hashes: bool = False
 ):
     """
     Compile a specific .in file or directory with .in files.
@@ -502,7 +512,7 @@ def install_into_path(
     path: str,
     package: str,
     combine: bool,
-    pypi_server: str = DEFAULT_SERVER,
+    pypi_server: str | None = DEFAULT_SERVER,
     generate_hashes: bool = False,
 ):
     """
@@ -530,7 +540,7 @@ def install_into_path(
         # post: pip-compile
         output_file = args.get("output-file", in_to_out(file))
         with rollback(contents, file), show_diff(output_file):
-            compile_infiles(ctx, paths=path, pypi_server=pypi_server, generate_hashes=generate_hashes)
+            compile_infile(ctx, path, combine=False, pypi_server=pypi_server, generate_hashes=generate_hashes)
 
 
 @task()
@@ -559,7 +569,7 @@ def upgrade_infile(
     package: str | None,
     combine: bool,
     force: bool,
-    pypi_server: str = DEFAULT_SERVER,
+    pypi_server: str | None = DEFAULT_SERVER,
     generate_hashes: bool = False,
 ):
     """
@@ -646,14 +656,14 @@ def upgrade(
 
 
 def remove_from_path(
-    ctx: Context, path: str, _package: str, pypi_server: str = DEFAULT_SERVER, generate_hashes: bool = False
+    ctx: Context, path: str, _package: str, pypi_server: str | None = DEFAULT_SERVER, generate_hashes: bool = False
 ):
     """
     Remove a package for a specific infile.
 
     See `remove` for normal usage.
     """
-    args = {}
+    args: ConfigDict = {}
     # first try with path, then without
     files = find_infiles(path, args) or find_infiles(kwargs=args)
     for file in files:
@@ -673,7 +683,7 @@ def remove_from_path(
 
         output_file = args.get("output-file", in_to_out(file))
         with show_diff(output_file):  # no rollback required since pip compile can't fail on remove
-            compile_infiles(ctx, paths=path, pypi_server=pypi_server, generate_hashes=generate_hashes)
+            compile_infile(ctx, path, combine=False, pypi_server=pypi_server, generate_hashes=generate_hashes)
 
         success(f"Package {_package} removed from {file}")
 
