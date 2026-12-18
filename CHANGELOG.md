@@ -2,6 +2,14 @@
 
 <!--next-version-placeholder-->
 
+## v0.7.1 (2026-12-18)
+
+### Fix
+* **pipcompile:** compile the selected input file
+
+### Build
+* **python:** support Python 3.15
+
 ## v0.7.0 (2026-11-05)
 
 ### Features

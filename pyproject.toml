@@ -30,7 +30,7 @@ dependencies = [
   "tomli",
   "typing_extensions",
 ]
-version = "0.7.0"
+version = "0.7.1"
 
 [tool.edwh.pipcompile.__cwd__]
 input = ["include.in"]
