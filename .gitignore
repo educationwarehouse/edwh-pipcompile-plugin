@@ -6,3 +6,4 @@ dist/
 *.in
 *.out
 .env
+uv.lock
